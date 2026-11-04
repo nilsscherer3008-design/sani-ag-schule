@@ -177,6 +177,14 @@ nav{display:flex;flex-direction:column;gap:3px;}
 /* LIST */
 .srch input{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:9px 13px;border-radius:9px;font-family:'Outfit',sans-serif;font-size:.86rem;outline:none;width:100%;}
 .srch input:focus{border-color:var(--accent);}
+.ap-slots{margin-top:9px;display:flex;flex-direction:column;gap:7px}
+.ap-slot{background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
+.ap-slot-h{font-size:.83rem;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ap-slot-h span{color:var(--text2);font-size:.74rem}
+.ap-slot-n{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;font-size:.76rem;color:var(--text2)}
+.ap-chip{background:rgba(110,231,183,.15);color:var(--accent2);border:1px solid var(--accent2);border-radius:20px;padding:2px 9px;font-size:.75rem}
+.ap-row{display:flex;gap:6px;margin-bottom:6px}
+.ap-row input{min-width:0}
 .list-item{background:var(--bg2);border:1px solid var(--border);border-radius:11px;padding:12px 15px;display:flex;align-items:center;gap:11px;}
 .ldot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
 .li{flex:1;}
@@ -763,6 +771,11 @@ body.teacher button.to{display:inline-flex;}
     </div>
     <div class="fg"><label>Uhrzeit</label><input type="time" id="ap-time"></div>
     <div class="fg"><label>Beschreibung</label><textarea id="ap-desc" placeholder="Details..."></textarea></div>
+    <div class="fg"><label>📋 Eintragelisten (optional) – hier können sich Leute für den Termin eintragen</label>
+      <div id="ap-slots"></div>
+      <button type="button" class="btn btn-secondary btn-sm" id="ap-slot-add">+ Liste hinzufügen</button>
+      <div style="font-size:.74rem;color:var(--text2);margin-top:5px">z.B. „Aufbau" oder „Sanitätsdienst". Plätze leer lassen = unbegrenzt.</div>
+    </div>
     <div class="mf"><button class="btn btn-secondary close-m">Abbrechen</button><button class="btn btn-primary" id="save-appt-btn">Speichern</button></div>
   </div>
 </div>
@@ -844,6 +857,7 @@ const EMOJIS = ['😊','😂','❤️','👍','👋','🎉','🙏','😍','🤔'
 let CU = null; // current user profile
 let cYear = new Date().getFullYear(), cMonth = new Date().getMonth();
 let appointments = [], goals = [], checkEntries = [], contacts = [], allMessages = {};
+let apptSlots = [], apptSignups = [];
 let activeChatId = null, editApptId = null, ncColor = '#4f8ef7', checkMode = 'month';
 let checkDay = fmtD(new Date()), emojiOpen = false, regRole = 's';
 let saniPhoneNumbers = []; // für den SMS-Backup-Kanal bei schwachem Empfang
@@ -1030,7 +1044,7 @@ async function startApp(session) {
         CU = neuesProfil;
       }
     } else { CU = prof; }
-    await Promise.all([loadAppts(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
+    await Promise.all([loadAppts(), loadApptSlots(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
     saveCache();
     applyProfile();
     document.getElementById('loading').style.display = 'none';
@@ -1077,7 +1091,7 @@ async function refreshData(uid) {
       CU = prof;
       if (CU.role !== rolleVorher) applyProfile();  // Reiter/Knöpfe neu setzen
     }
-    await Promise.all([loadAppts(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
+    await Promise.all([loadAppts(), loadApptSlots(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
     saveCache();
     renderDash(); renderUpcoming();
     const v = activeView();
@@ -1143,6 +1157,18 @@ function applySekretariatMode(active) {
 async function loadAppts() {
   const { data } = await sb.from('appointments').select('*').order('date');
   appointments = data || [];
+}
+// Eintragelisten zu Terminen. Fehlt die Tabelle noch (SQL nicht ausgeführt),
+// bleibt die App einfach ohne Listen — nichts geht kaputt.
+async function loadApptSlots() {
+  try {
+    const [a, b] = await Promise.all([
+      sb.from('appointment_slots').select('*').order('sort_order'),
+      sb.from('appointment_signups').select('*')
+    ]);
+    apptSlots = a.error ? [] : (a.data || []);
+    apptSignups = b.error ? [] : (b.data || []);
+  } catch (e) { apptSlots = []; apptSignups = []; }
 }
 async function loadGoals() {
   const { data } = await sb.from('goals').select('*').order('sort_order');
@@ -1538,7 +1564,66 @@ function renderList() {
   let s=[...appointments].sort((a,b)=>a.date.localeCompare(b.date));
   if(q) s=s.filter(a=>a.title.toLowerCase().includes(q)||(a.description||'').toLowerCase().includes(q));
   const isT=CU?.role==='Lehrer';
-  c.innerHTML=s.length?s.map(a=>`<div class="list-item"><div class="ldot" style="background:${catC(a.category)}"></div><div class="li"><div class="lt">${esc(a.title)}</div><div class="lm">${dFmt(a.date)} – ${a.time} | ${catL(a.category)}</div>${a.description?`<div class="ld">${esc(a.description)}</div>`:''}</div>${isT?`<div class="la"><button class="btn btn-secondary btn-sm" onclick="openApptModal('${a.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="delAppt('${a.id}')">🗑️</button></div>`:''}</div>`).join('') : `<p style="color:var(--text2);font-size:.84rem">${q?'Keine Ergebnisse.':'Noch keine Termine.'}</p>`;
+  c.innerHTML=s.length?s.map(a=>`<div class="list-item"><div class="ldot" style="background:${catC(a.category)}"></div><div class="li"><div class="lt">${esc(a.title)}</div><div class="lm">${dFmt(a.date)} – ${a.time} | ${catL(a.category)}</div>${a.description?`<div class="ld">${esc(a.description)}</div>`:''}${apptSlotsHtml(a)}</div>${isT?`<div class="la"><button class="btn btn-secondary btn-sm" onclick="openApptModal('${a.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="delAppt('${a.id}')">🗑️</button></div>`:''}</div>`).join('') : `<p style="color:var(--text2);font-size:.84rem">${q?'Keine Ergebnisse.':'Noch keine Termine.'}</p>`;
+}
+
+// ── EINTRAGELISTEN ZU TERMINEN ────────────────────────────────────────────────
+function apptSlotsHtml(a) {
+  const sl = apptSlots.filter(s => String(s.appointment_id) === String(a.id));
+  if (!sl.length) return '';
+  return '<div class="ap-slots">' + sl.map(s => {
+    const su = apptSignups.filter(x => x.slot_id === s.id);
+    const mine = su.some(x => x.user_id === CU?.id);
+    const full = s.max_people && su.length >= s.max_people;
+    const btn = CU?.role === 'Sekretariat' ? '' :
+      `<button class="btn ${mine?'btn-secondary':'btn-primary'} btn-sm" ${(!mine&&full)?'disabled':''} onclick="toggleSlot('${s.id}')">${mine?'✓ Eingetragen – Austragen':(full?'Voll':'+ Eintragen')}</button>`;
+    return `<div class="ap-slot"><div class="ap-slot-h"><b>${esc(s.title)}</b><span>${su.length}${s.max_people?' / '+s.max_people:''} eingetragen</span></div>
+      <div class="ap-slot-n">${su.map(x=>`<span class="ap-chip">${esc(x.user_name)}</span>`).join('') || '<i>noch niemand</i>'}</div>${btn}</div>`;
+  }).join('') + '</div>';
+}
+window.toggleSlot = async function(slotId) {
+  const mine = apptSignups.find(x => x.slot_id === slotId && x.user_id === CU.id);
+  if (mine) {
+    const { error } = await sb.from('appointment_signups').delete().eq('slot_id', slotId).eq('user_id', CU.id);
+    if (error) { toast('Austragen fehlgeschlagen: ' + (error.message||''), 'e', 8000); return; }
+  } else {
+    const { error } = await sb.from('appointment_signups').insert({ slot_id: slotId, user_id: CU.id, user_name: CU.name });
+    if (error) {
+      const voll = /voll/i.test(error.message||'');
+      toast(voll ? 'Diese Liste ist leider schon voll.' : 'Eintragen fehlgeschlagen: ' + (error.message||''), 'e', 8000);
+      await loadApptSlots(); renderList(); return;
+    }
+  }
+  await loadApptSlots(); renderList();
+};
+
+// Zeilen im Termin-Fenster (Lehrer legt Listen an)
+function addApSlotRow(id = '', title = '', max = '') {
+  const d = document.createElement('div');
+  d.className = 'ap-row'; d.dataset.id = id;
+  d.innerHTML = `<input type="text" class="ap-s-title" placeholder="Name der Liste" style="flex:1" value="${esc(title)}">
+    <input type="number" class="ap-s-max" min="1" placeholder="Plätze" style="width:82px" value="${max||''}">
+    <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>`;
+  document.getElementById('ap-slots').appendChild(d);
+}
+document.getElementById('ap-slot-add').addEventListener('click', () => addApSlotRow());
+async function saveApSlots(apptId) {
+  const rows = [...document.querySelectorAll('#ap-slots .ap-row')]
+    .map((r, i) => ({ id: r.dataset.id, title: r.querySelector('.ap-s-title').value.trim(), max: parseInt(r.querySelector('.ap-s-max').value) || null, i }))
+    .filter(r => r.title);
+  const keep = rows.filter(r => r.id).map(r => r.id);
+  const alte = apptSlots.filter(s => String(s.appointment_id) === String(apptId));
+  let fehler = null;
+  for (const s of alte) if (!keep.includes(String(s.id))) {
+    const { error } = await sb.from('appointment_slots').delete().eq('id', s.id); if (error) fehler = error;
+  }
+  for (const r of rows) {
+    const { error } = r.id
+      ? await sb.from('appointment_slots').update({ title: r.title, max_people: r.max, sort_order: r.i }).eq('id', r.id)
+      : await sb.from('appointment_slots').insert({ appointment_id: apptId, title: r.title, max_people: r.max, sort_order: r.i });
+    if (error) fehler = error;
+  }
+  if (fehler) toast('Eintragelisten speichern fehlgeschlagen: ' + (fehler.message||'') + ' (SQL "termin-eintragen.sql" schon ausgeführt?)', 'e', 10000);
 }
 
 // ── APPOINTMENTS ──────────────────────────────────────────────────────────────
@@ -1560,6 +1645,8 @@ function openApptModal(id=null, prefill=null) {
     document.getElementById('ap-time').value='08:00';
     document.getElementById('ap-desc').value='';
   }
+  document.getElementById('ap-slots').innerHTML='';
+  if(id) apptSlots.filter(s=>String(s.appointment_id)===String(id)).forEach(s=>addApSlotRow(s.id,s.title,s.max_people));
   document.getElementById('appt-modal').classList.remove('hidden');
 }
 window.openApptModal=openApptModal;
@@ -1569,15 +1656,16 @@ document.getElementById('save-appt-btn').addEventListener('click', async()=>{
   const a={title:document.getElementById('ap-title').value.trim(),date:document.getElementById('ap-date').value,category:document.getElementById('ap-cat').value,time:document.getElementById('ap-time').value,description:document.getElementById('ap-desc').value.trim(),created_by:CU.id};
   if(!a.title||!a.date){toast('Titel und Datum sind Pflichtfelder!','e');return;}
   // Fehler NICHT verschlucken: sonst käme "gespeichert!", obwohl nichts ankam.
-  const { error } = editApptId
-    ? await sb.from('appointments').update(a).eq('id',editApptId)
-    : await sb.from('appointments').insert(a);
+  const { data: saved, error } = editApptId
+    ? await sb.from('appointments').update(a).eq('id',editApptId).select('id').single()
+    : await sb.from('appointments').insert(a).select('id').single();
   if (error) {
     console.error('Termin speichern fehlgeschlagen:', error);
     toast('Speichern fehlgeschlagen: ' + (error.message || 'unbekannter Fehler'), 'e', 9000);
     return;
   }
-  await loadAppts();
+  if (saved?.id != null) await saveApSlots(saved.id);
+  await loadAppts(); await loadApptSlots();
   document.getElementById('appt-modal').classList.add('hidden');
   renderDash(); renderUpcoming(); renderList();
   if(activeView()==='calendar') renderCal();
