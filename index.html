@@ -177,6 +177,10 @@ nav{display:flex;flex-direction:column;gap:3px;}
 /* LIST */
 .srch input{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:9px 13px;border-radius:9px;font-family:'Outfit',sans-serif;font-size:.86rem;outline:none;width:100%;}
 .srch input:focus{border-color:var(--accent);}
+.wk-info{font-size:.78rem;color:var(--text2);margin-top:6px}
+.ap-chip.er{background:rgba(251,191,36,.14);color:#fbbf24;border-color:#fbbf24}
+.ap-chip.no{background:transparent;color:var(--text2);border-color:var(--border)}
+.cd-full{font-size:.74rem;color:var(--accent4);margin-top:7px}
 .ap-slots{margin-top:9px;display:flex;flex-direction:column;gap:7px}
 .ap-slot{background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
 .ap-slot-h{font-size:.83rem;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
@@ -482,6 +486,10 @@ body.teacher button.to{display:inline-flex;}
 </div>
 
 <!-- EINGEHENDER NOTFALL ANRUF SCREEN -->
+<div id="lock-screen" style="display:none;position:fixed;inset:0;z-index:450;background:var(--bg);overflow:auto;padding:24px 18px;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px">
+  <div id="lock-body" style="max-width:420px;width:100%"></div>
+  <button onclick="openEmergency()" style="background:var(--accent3);color:#fff;border:none;border-radius:12px;padding:12px 22px;font-family:'Outfit',sans-serif;font-size:.95rem;font-weight:700;cursor:pointer">🚨 NOTFALL auslösen</button>
+</div>
 <div id="call-screen" style="display:none;position:fixed;inset:0;z-index:9999;background:linear-gradient(160deg,#1a0000 0%,#3d0000 50%,#1a0000 100%);flex-direction:column;align-items:center;justify-content:space-between;padding:60px 30px 70px;font-family:'Outfit',sans-serif;color:#fff">
   <div style="text-align:center;margin-top:20px">
     <div style="font-size:.95rem;letter-spacing:2px;opacity:.7;margin-bottom:16px;animation:call-fade 1.5s infinite">EINGEHENDER NOTRUF</div>
@@ -771,7 +779,18 @@ body.teacher button.to{display:inline-flex;}
     </div>
     <div class="fg"><label>Uhrzeit</label><input type="time" id="ap-time"></div>
     <div class="fg"><label>Beschreibung</label><textarea id="ap-desc" placeholder="Details..."></textarea></div>
-    <div class="fg"><label>📋 Eintragelisten (optional) – hier können sich Leute für den Termin eintragen</label>
+    <div class="fg" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px">
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;color:var(--text)"><input type="checkbox" id="ap-wk" style="width:auto;margin:0"> 🏆 Wettkampf / Turnier – App teilt automatisch ein</label>
+      <div id="ap-wk-box" class="hidden" style="margin-top:9px">
+        <div class="form-row">
+          <div class="fg"><label>Von Stunde</label><select id="ap-wk-from" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:9px;border-radius:10px"></select></div>
+          <div class="fg"><label>Bis Stunde</label><select id="ap-wk-to" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:9px;border-radius:10px"></select></div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer;color:var(--text);font-size:.84rem"><input type="checkbox" id="ap-wk-multi" style="width:auto;margin:0"> Man darf sich für mehrere Blöcke eintragen</label>
+        <div style="font-size:.74rem;color:var(--text2);margin-top:6px">Die Blöcke entstehen automatisch (1-2, 3-4, 5-6, 7-8, 9). Beginnt das Turnier z.B. erst in der 2. Stunde, wähle „Von 2". 2 Tage vorher teilt die App pro Block 2 Leute + 1 Ersatz ein – wer bisher am seltensten dran war, kommt zuerst.</div>
+      </div>
+    </div>
+    <div class="fg" id="ap-slots-fg"><label>📋 Eintragelisten (optional) – hier können sich Leute für den Termin eintragen</label>
       <div id="ap-slots"></div>
       <button type="button" class="btn btn-secondary btn-sm" id="ap-slot-add">+ Liste hinzufügen</button>
       <div style="font-size:.74rem;color:var(--text2);margin-top:5px">z.B. „Aufbau" oder „Sanitätsdienst". Plätze leer lassen = unbegrenzt.</div>
@@ -857,7 +876,7 @@ const EMOJIS = ['😊','😂','❤️','👍','👋','🎉','🙏','😍','🤔'
 let CU = null; // current user profile
 let cYear = new Date().getFullYear(), cMonth = new Date().getMonth();
 let appointments = [], goals = [], checkEntries = [], contacts = [], allMessages = {};
-let apptSlots = [], apptSignups = [];
+let apptSlots = [], apptSignups = [], checkMax = 4;
 let activeChatId = null, editApptId = null, ncColor = '#4f8ef7', checkMode = 'month';
 let checkDay = fmtD(new Date()), emojiOpen = false, regRole = 's';
 let saniPhoneNumbers = []; // für den SMS-Backup-Kanal bei schwachem Empfang
@@ -1044,7 +1063,7 @@ async function startApp(session) {
         CU = neuesProfil;
       }
     } else { CU = prof; }
-    await Promise.all([loadAppts(), loadApptSlots(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
+    await Promise.all([loadAppts(), loadApptSlots(), loadEinstellungen(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
     saveCache();
     applyProfile();
     document.getElementById('loading').style.display = 'none';
@@ -1061,6 +1080,8 @@ async function startApp(session) {
   checkActiveEmergencies();
   requestPushPermission();
   loadBWHolidays();
+  wkEinteilen();
+  startLockWatch();
   updateCloudDot();
   pingLocalServer();
   if (getLocalBase()) { connectLocalWS(); checkActiveLocalEmergency(); }
@@ -1091,7 +1112,7 @@ async function refreshData(uid) {
       CU = prof;
       if (CU.role !== rolleVorher) applyProfile();  // Reiter/Knöpfe neu setzen
     }
-    await Promise.all([loadAppts(), loadApptSlots(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
+    await Promise.all([loadAppts(), loadApptSlots(), loadEinstellungen(), loadGoals(), loadCheckEntries(), loadContacts(), loadSaniPhones(), loadDutyToday()]);
     saveCache();
     renderDash(); renderUpcoming();
     const v = activeView();
@@ -1169,6 +1190,12 @@ async function loadApptSlots() {
     apptSlots = a.error ? [] : (a.data || []);
     apptSignups = b.error ? [] : (b.data || []);
   } catch (e) { apptSlots = []; apptSignups = []; }
+}
+async function loadEinstellungen() {
+  try {
+    const { data } = await sb.from('dienst_einstellungen').select('check_max').eq('id', 1).maybeSingle();
+    if (data && data.check_max) checkMax = data.check_max;
+  } catch (e) {}
 }
 async function loadGoals() {
   const { data } = await sb.from('goals').select('*').order('sort_order');
@@ -1395,7 +1422,7 @@ async function toggleCheck(ds,gid) {
     const entry={date:ds,goal_id:gid,user_id:CU.id,user_name:CU.name};
     const { error } = await sb.from('check_entries').insert(entry);
     if (error) { toast('Eintragen fehlgeschlagen: ' + (error.message||''), 'e', 9000); console.error('check insert:', error); return; }
-    checkEntries.push(entry);
+    await loadCheckEntries();  // Stand aus der Datenbank (falls dabei jemand fair ausgetragen wurde)
   }
   renderCheck(); renderDash();
 }
@@ -1470,6 +1497,7 @@ async function loadBWHolidays() {
   }
 
   reRenderActive();
+  updateLock();
   console.log(`✅ BW Ferien & Feiertage geladen (${Object.keys(BW_HOLIDAYS).length} Tage)`);
 }
 
@@ -1547,14 +1575,24 @@ function renderCheckDay() {
       <div class="cd-names">${names.length?names.map(n=>`<div class="cd-chip">✓ ${esc(n)}</div>`).join(''):'<span class="cd-none">Noch niemand</span>'}</div>
       <button class="cd-mybtn" disabled style="opacity:.4;cursor:not-allowed">🚫 Ferien / Feiertag</button></div>`;
     } else {
-      h+=`<div class="cd-slot"><div class="cd-sh"><div class="cd-st">📚 ${esc(g.title)}</div><div class="cd-sc">${names.length} ${names.length===1?'Person':'Personen'}</div></div>
+      h+=`<div class="cd-slot"><div class="cd-sh"><div class="cd-st">📚 ${esc(g.title)}</div><div class="cd-sc">${names.length} / ${checkMax} eingetragen</div></div>
       <div class="cd-names">${names.length?names.map(n=>`<div class="cd-chip">✓ ${esc(n)}</div>`).join(''):'<span class="cd-none">Noch niemand</span>'}</div>
+      ${(names.length>=checkMax&&!myOn)?`<div class="cd-full">Block voll – wer bisher am häufigsten Dienst hatte, wird ausgetragen (fair für alle).</div>`:''}
       <button class="cd-mybtn${myOn?' on':''}" onclick="toggleCheck('${checkDay}','${g.id}')">${myOn?'✓ Eingetragen – Abmelden':'+ Eintragen'}</button></div>`;
     }
   });
   h+='</div>';
+  if (CU?.role==='Lehrer') h+=`<div class="cd-slot" style="margin-top:12px"><div class="cd-st" style="font-size:.85rem">⚙️ Höchstzahl pro Block</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:7px"><input type="number" id="check-max-inp" min="1" max="20" value="${checkMax}" style="width:80px"><button class="btn btn-secondary btn-sm" onclick="saveCheckMax()">Speichern</button></div></div>`;
   c.innerHTML=h;
 }
+window.saveCheckMax=async function(){
+  const n=parseInt(document.getElementById('check-max-inp').value);
+  if(!n||n<1){toast('Bitte eine Zahl ab 1 eingeben','e');return;}
+  const { error } = await sb.from('dienst_einstellungen').upsert({id:1,check_max:n});
+  if(error){toast('Speichern fehlgeschlagen: '+(error.message||'')+' (SQL "dienstplan.sql" ausgeführt?)','e',9000);return;}
+  checkMax=n; renderCheck(); toast('Höchstzahl pro Block: '+n,'s');
+};
 window.jumpD=function(ds){checkDay=ds;renderCheck();};
 
 // ── LIST ──────────────────────────────────────────────────────────────────────
@@ -1567,18 +1605,98 @@ function renderList() {
   c.innerHTML=s.length?s.map(a=>`<div class="list-item"><div class="ldot" style="background:${catC(a.category)}"></div><div class="li"><div class="lt">${esc(a.title)}</div><div class="lm">${dFmt(a.date)} – ${a.time} | ${catL(a.category)}</div>${a.description?`<div class="ld">${esc(a.description)}</div>`:''}${apptSlotsHtml(a)}</div>${isT?`<div class="la"><button class="btn btn-secondary btn-sm" onclick="openApptModal('${a.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="delAppt('${a.id}')">🗑️</button></div>`:''}</div>`).join('') : `<p style="color:var(--text2);font-size:.84rem">${q?'Keine Ergebnisse.':'Noch keine Termine.'}</p>`;
 }
 
+// ── HINWEISE, AUTOMATISCHE EINTEILUNG ─────────────────────────────────────────
+async function loadHinweise() {
+  try {
+    const { data } = await sb.from('hinweise').select('*').eq('user_id', CU.id).eq('seen', false).order('created_at');
+    if (!data || !data.length) return;
+    data.forEach((h, i) => setTimeout(() => toast(h.text, 'i', 14000), i * 600));
+    await sb.from('hinweise').update({ seen: true }).in('id', data.map(h => h.id));
+  } catch (e) {}
+}
+async function wkEinteilen() {
+  try {
+    const { data, error } = await sb.rpc('wk_einteilen');
+    if (!error && data > 0) { await loadAppts(); await loadApptSlots(); renderList(); renderDash(); }
+  } catch (e) {}
+  loadHinweise();
+}
+
+// ── SPERRE 7:45–13:05 + DIENSTAUSWEIS ─────────────────────────────────────────
+const LOCK_FROM = 7 * 60 + 45, LOCK_TO = 13 * 60 + 5;
+function berlinNow() {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false }).formatToParts(new Date());
+  const g = t => p.find(x => x.type === t).value;
+  return { ds: `${g('year')}-${g('month')}-${g('day')}`, min: (parseInt(g('hour')) % 24) * 60 + parseInt(g('minute')), wd: g('weekday') };
+}
+function myDutyToday(ds) {
+  const items = [];
+  goals.forEach(g => { if (checkEntries.some(e => e.date === ds && e.goal_id === g.id && e.user_id === CU.id)) items.push(g.title); });
+  apptSignups.filter(x => x.user_id === CU.id && (x.status === 'gewaehlt' || x.status === 'ersatz')).forEach(x => {
+    const s = apptSlots.find(z => z.id === x.slot_id);
+    const a = s && appointments.find(q => String(q.id) === String(s.appointment_id));
+    if (a && a.date === ds) items.push(`${a.title}: ${s.title}${x.status === 'ersatz' ? ' (Ersatz)' : ''}`);
+  });
+  return items;
+}
+let lockHtmlZuletzt = '';
+function updateLock() {
+  const el = document.getElementById('lock-screen');
+  if (!el || !CU) return;
+  const test = location.search.includes('sperre=test');
+  const n = berlinNow();
+  const schultag = n.wd !== 'Sat' && n.wd !== 'Sun' && !isHolidayOrFerien(n.ds);
+  const an = test || (CU.role === 'Schüler' && schultag && n.min >= LOCK_FROM && n.min < LOCK_TO);
+  if (!an) {
+    if (el.style.display !== 'none') { el.style.display = 'none'; document.body.style.overflow = ''; lockHtmlZuletzt = ''; }
+    return;
+  }
+  const items = myDutyToday(n.ds);
+  const html = items.length
+    ? `<div style="font-size:3rem">🩺</div>
+       <div style="font-size:.8rem;color:var(--text2);letter-spacing:.08em;text-transform:uppercase;margin-top:6px">Schulsanitätsdienst · Gymnasium Kenzingen</div>
+       <h2 style="font-size:1.7rem;margin:12px 0 4px">${esc(CU.name)}</h2>
+       <div style="color:var(--text2);margin-bottom:16px">hat heute Dienst – ${dFmt(n.ds)}</div>
+       <div style="display:flex;flex-direction:column;gap:8px">${items.map(t => `<div style="background:rgba(110,231,183,.14);border:1px solid var(--accent2);color:var(--accent2);border-radius:12px;padding:12px;font-weight:700">${esc(t)}</div>`).join('')}</div>
+       <p style="color:var(--text2);font-size:.82rem;margin-top:16px">Diesen Bildschirm kannst du deinen Lehrkräften zeigen. Die App öffnet sich um 13:05 Uhr wieder.</p>`
+    : `<div style="font-size:3rem">🔒</div>
+       <h2 style="margin:10px 0 6px">App gesperrt</h2>
+       <p style="color:var(--text2)">Von 7:45 bis 13:05 Uhr ist die App nur für den Sanitätsdienst offen. Du hast heute keinen Dienst eingetragen.</p>
+       <p style="color:var(--text2);font-size:.82rem">Im echten Notfall bleibt der Notfall-Knopf immer nutzbar.</p>`;
+  if (html !== lockHtmlZuletzt) { document.getElementById('lock-body').innerHTML = html; lockHtmlZuletzt = html; }
+  el.style.display = 'flex'; document.body.style.overflow = 'hidden';
+}
+let lockTimer = null;
+function startLockWatch() { updateLock(); if (!lockTimer) lockTimer = setInterval(updateLock, 30000); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && CU) { updateLock(); wkEinteilen(); } });
+
 // ── EINTRAGELISTEN ZU TERMINEN ────────────────────────────────────────────────
 function apptSlotsHtml(a) {
   const sl = apptSlots.filter(s => String(s.appointment_id) === String(a.id));
   if (!sl.length) return '';
-  return '<div class="ap-slots">' + sl.map(s => {
+  let info = '';
+  if (a.wk_auto) {
+    if (a.wk_assigned_at) info = '<div class="wk-info">🏆 Einteilung ist gemacht: ✅ dabei · 🔄 Ersatz</div>';
+    else {
+      const d = new Date(a.date); d.setDate(d.getDate() - 2);
+      info = `<div class="wk-info">🏆 Trag dich für deinen Block ein – die App teilt am ${dFmt(fmtD(d))} automatisch 2 Leute + 1 Ersatz pro Block ein (fair nach Häufigkeit).${a.wk_multi?'':' Nur ein Block pro Person.'}</div>`;
+    }
+  }
+  return info + '<div class="ap-slots">' + sl.map(s => {
     const su = apptSignups.filter(x => x.slot_id === s.id);
     const mine = su.some(x => x.user_id === CU?.id);
     const full = s.max_people && su.length >= s.max_people;
-    const btn = CU?.role === 'Sekretariat' ? '' :
+    const zu = a.wk_auto && a.wk_assigned_at;
+    const btn = (CU?.role === 'Sekretariat' || zu) ? '' :
       `<button class="btn ${mine?'btn-secondary':'btn-primary'} btn-sm" ${(!mine&&full)?'disabled':''} onclick="toggleSlot('${s.id}')">${mine?'✓ Eingetragen – Austragen':(full?'Voll':'+ Eintragen')}</button>`;
+    const chip = x => {
+      if (zu && x.status === 'gewaehlt') return `<span class="ap-chip">✅ ${esc(x.user_name)}</span>`;
+      if (zu && x.status === 'ersatz') return `<span class="ap-chip er">🔄 ${esc(x.user_name)} (Ersatz)</span>`;
+      if (zu) return `<span class="ap-chip no">${esc(x.user_name)}</span>`;
+      return `<span class="ap-chip">${esc(x.user_name)}</span>`;
+    };
     return `<div class="ap-slot"><div class="ap-slot-h"><b>${esc(s.title)}</b><span>${su.length}${s.max_people?' / '+s.max_people:''} eingetragen</span></div>
-      <div class="ap-slot-n">${su.map(x=>`<span class="ap-chip">${esc(x.user_name)}</span>`).join('') || '<i>noch niemand</i>'}</div>${btn}</div>`;
+      <div class="ap-slot-n">${su.map(chip).join('') || '<i>noch niemand</i>'}</div>${btn}</div>`;
   }).join('') + '</div>';
 }
 window.toggleSlot = async function(slotId) {
@@ -1607,10 +1725,24 @@ function addApSlotRow(id = '', title = '', max = '') {
   document.getElementById('ap-slots').appendChild(d);
 }
 document.getElementById('ap-slot-add').addEventListener('click', () => addApSlotRow());
-async function saveApSlots(apptId) {
-  const rows = [...document.querySelectorAll('#ap-slots .ap-row')]
+function wkBlocks(von, bis) {
+  const std = [[1,2],[3,4],[5,6],[7,8],[9,9]], out = [];
+  for (const [a, b] of std) {
+    const x = Math.max(a, von), y = Math.min(b, bis);
+    if (x <= y) out.push(x === y ? `${x}. Stunde` : `${x}. - ${y}. Stunde`);
+  }
+  return out;
+}
+async function saveApSlots(apptId, override) {
+  let rows;
+  if (override) {
+    const alte0 = apptSlots.filter(s => String(s.appointment_id) === String(apptId));
+    rows = override.map((t, i) => ({ id: (alte0.find(s => s.title === t) || {}).id || '', title: t, max: null, i }));
+  } else {
+    rows = [...document.querySelectorAll('#ap-slots .ap-row')]
     .map((r, i) => ({ id: r.dataset.id, title: r.querySelector('.ap-s-title').value.trim(), max: parseInt(r.querySelector('.ap-s-max').value) || null, i }))
     .filter(r => r.title);
+  }
   const keep = rows.filter(r => r.id).map(r => r.id);
   const alte = apptSlots.filter(s => String(s.appointment_id) === String(apptId));
   let fehler = null;
@@ -1645,26 +1777,49 @@ function openApptModal(id=null, prefill=null) {
     document.getElementById('ap-time').value='08:00';
     document.getElementById('ap-desc').value='';
   }
+  const apW = id ? appointments.find(x=>x.id===id) : null;
+  document.getElementById('ap-wk').checked = !!(apW && apW.wk_auto);
+  document.getElementById('ap-wk-from').value = String((apW && apW.wk_from) || 1);
+  document.getElementById('ap-wk-to').value = String((apW && apW.wk_to) || 9);
+  document.getElementById('ap-wk-multi').checked = !!(apW && apW.wk_multi);
+  wkToggleUi();
   document.getElementById('ap-slots').innerHTML='';
   if(id) apptSlots.filter(s=>String(s.appointment_id)===String(id)).forEach(s=>addApSlotRow(s.id,s.title,s.max_people));
   document.getElementById('appt-modal').classList.remove('hidden');
 }
 window.openApptModal=openApptModal;
+(function(){ const o=[1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n}. Stunde</option>`).join('');
+  document.getElementById('ap-wk-from').innerHTML=o; document.getElementById('ap-wk-to').innerHTML=o; })();
+function wkToggleUi(){
+  const on=document.getElementById('ap-wk').checked;
+  document.getElementById('ap-wk-box').classList.toggle('hidden',!on);
+  document.getElementById('ap-slots-fg').style.display=on?'none':'';
+}
+document.getElementById('ap-wk').addEventListener('change',wkToggleUi);
 document.getElementById('add-appt-btn').addEventListener('click',()=>openApptModal());
 document.getElementById('dash-add-btn').addEventListener('click',()=>openApptModal());
 document.getElementById('save-appt-btn').addEventListener('click', async()=>{
-  const a={title:document.getElementById('ap-title').value.trim(),date:document.getElementById('ap-date').value,category:document.getElementById('ap-cat').value,time:document.getElementById('ap-time').value,description:document.getElementById('ap-desc').value.trim(),created_by:CU.id};
+  const a={title:document.getElementById('ap-title').value.trim(),date:document.getElementById('ap-date').value,category:document.getElementById('ap-cat').value,time:document.getElementById('ap-time').value,description:document.getElementById('ap-desc').value.trim(),created_by:CU.id,
+    wk_auto:document.getElementById('ap-wk').checked,wk_from:parseInt(document.getElementById('ap-wk-from').value)||1,wk_to:parseInt(document.getElementById('ap-wk-to').value)||9,wk_multi:document.getElementById('ap-wk-multi').checked};
   if(!a.title||!a.date){toast('Titel und Datum sind Pflichtfelder!','e');return;}
   // Fehler NICHT verschlucken: sonst käme "gespeichert!", obwohl nichts ankam.
-  const { data: saved, error } = editApptId
-    ? await sb.from('appointments').update(a).eq('id',editApptId).select('id').single()
-    : await sb.from('appointments').insert(a).select('id').single();
+  if (a.wk_auto && a.wk_from > a.wk_to) { toast('„Von Stunde" muss vor „Bis Stunde" liegen!','e'); return; }
+  const speichern = (obj) => editApptId
+    ? sb.from('appointments').update(obj).eq('id',editApptId).select('id').single()
+    : sb.from('appointments').insert(obj).select('id').single();
+  let { data: saved, error } = await speichern(a);
+  if (error && /wk_/.test(error.message||'')) {
+    // SQL noch nicht ausgeführt: normale Termine trotzdem speichern können
+    if (a.wk_auto) { toast('Für Wettkämpfe fehlt noch das SQL „dienstplan.sql" in Supabase.','e',9000); return; }
+    const { wk_auto, wk_from, wk_to, wk_multi, ...ohne } = a;
+    ({ data: saved, error } = await speichern(ohne));
+  }
   if (error) {
     console.error('Termin speichern fehlgeschlagen:', error);
     toast('Speichern fehlgeschlagen: ' + (error.message || 'unbekannter Fehler'), 'e', 9000);
     return;
   }
-  if (saved?.id != null) await saveApSlots(saved.id);
+  if (saved?.id != null) await saveApSlots(saved.id, a.wk_auto ? wkBlocks(a.wk_from, a.wk_to) : undefined);
   await loadAppts(); await loadApptSlots();
   document.getElementById('appt-modal').classList.add('hidden');
   renderDash(); renderUpcoming(); renderList();
